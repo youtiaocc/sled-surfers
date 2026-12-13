@@ -7,11 +7,14 @@
 <link rel="icon" href="data:,">
 <title>Sled Surfers 雪橇</title>
 <style>
-  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html{overscroll-behavior:none}
-  html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#8ecdf2;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#12324a;user-select:none;-webkit-user-select:none;touch-action:none}
-  body{position:fixed;inset:0;width:100%}
-  button{touch-action:none}
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:none!important;overscroll-behavior:none}
+  html{height:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;scrollbar-width:none}
+  html::-webkit-scrollbar,body::-webkit-scrollbar{display:none;width:0;height:0}
+  html,body{background:#8ecdf2;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#12324a;user-select:none;-webkit-user-select:none}
+  /* 文档故意比视口高 2px 并钉在 scrollTop=1（见下方脚本）：宿主 App / 浏览器的原生
+     下拉刷新只在页面滚到最顶时才拦截往下拉的手势，scrollTop>0 时它不抢，
+     往下拉就只拉弹弓。游戏画面和 HUD 都是 fixed，1px 偏移看不出来。 */
+  body{position:relative;width:100%;height:calc(100% + 2px);height:calc(100vh + 2px)}
   #game{position:fixed;inset:0}
   canvas{display:block;touch-action:none}
   #hud{position:fixed;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 0;pointer-events:none;z-index:5}
@@ -48,7 +51,7 @@
   .flipBtn:active,.flipBtn.held{background:rgba(255,140,26,.95);transform:scale(.94)}
   #btnBackFlip{left:16px}
   #btnFrontFlip{right:16px}
-  .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(rgba(16,58,90,.10),rgba(16,58,90,.38));overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(rgba(16,58,90,.10),rgba(16,58,90,.38));overflow:hidden}
   .card{background:rgba(255,255,255,.97);border-radius:26px;padding:22px 22px 20px;text-align:center;max-width:430px;width:100%;box-shadow:0 18px 50px rgba(8,38,62,.42);margin:auto}
   .card h1{font-size:34px;font-weight:900;letter-spacing:1px;color:#0d4a73;line-height:1.15}
   .card h1 .red{color:#e63946}
@@ -78,7 +81,26 @@
   .ghostBtn{display:block;width:100%;border:2px solid #bcd9ee;cursor:pointer;background:#fff;color:#0d4a73;font-size:17px;font-weight:800;padding:12px 0;border-radius:15px;font-family:inherit;margin-top:10px;min-height:50px}
   #err{position:fixed;left:12px;right:12px;bottom:170px;z-index:50;background:#7a1020;color:#fff;border-radius:12px;padding:12px 14px;font-size:13px;display:none;white-space:pre-wrap}
   @media (max-width:420px){.card h1{font-size:29px}#speed{font-size:22px}.flipBtn{width:74px;height:74px}#hint{font-size:12.5px;padding:7px 12px}.howto div{font-size:12.5px}}
+  /* 矮屏时把卡片压紧，保证不用滚动也放得下（菜单层不允许滚动手势，免得被当成下拉刷新） */
+  @media (max-height:760px){.card{padding:14px 18px 14px}.card h1{font-size:26px}.card .sub{margin:4px 0 8px;font-size:13.5px}.howto{gap:6px;margin-bottom:9px}.howto div{padding:6px 9px;font-size:12px}.bankLine{margin-bottom:7px}.upgrades{gap:6px;margin-bottom:10px}.upRow{padding:6px 10px}.upIcon{font-size:20px}.bigBtn{padding:11px 0;font-size:20px;min-height:50px}}
 </style>
+<script>
+/* 防下拉刷新，在游戏脚本之前就生效：
+   1) 所有 touchmove 一律 preventDefault，不给浏览器滚动/刷新手势；
+   2) 把页面钉在 scrollTop=1（文档比视口高 2px，见 body 样式）——宿主 App 的
+      原生下拉刷新只在页面位于最顶时才拦截手势，离开最顶它就不抢了。 */
+(function(){
+  function pinScroll(){if(window.scrollY<1){try{window.scrollTo(0,1);}catch(e){}}}
+  document.addEventListener('touchmove',function(e){e.preventDefault();},{passive:false});
+  document.addEventListener('gesturestart',function(e){e.preventDefault();},{passive:false});
+  document.addEventListener('touchstart',pinScroll,{passive:true});
+  document.addEventListener('pointerdown',pinScroll,{passive:true});
+  window.addEventListener('scroll',pinScroll,{passive:true});
+  window.addEventListener('load',pinScroll);
+  document.addEventListener('DOMContentLoaded',pinScroll);
+  pinScroll();
+})();
+</script>
 </head>
 <body>
 <div id="game"></div>
@@ -95,7 +117,7 @@
 </div>
 <div id="toast"></div>
 <div id="powerWrap"><div id="powerLabel">弹弓蓄力 0%</div><div id="powerBar"><div id="powerFill"></div></div></div>
-<div id="hint">按住往下拉弹弓，松手弹射！</div>
+<div id="hint">按住往下拉弹弓蓄力，蓄满松手！</div>
 <div id="joyBase"><span class="arr l">◀</span><span class="arr r">▶</span><div id="joyKnob"></div></div>
 <button tabindex="-1" class="flipBtn" id="btnBackFlip" aria-label="后空翻"><span class="sym">⟲</span><small>后空翻</small></button>
 <button tabindex="-1" class="flipBtn" id="btnFrontFlip" aria-label="前空翻"><span class="sym">⟳</span><small>前空翻</small></button>
@@ -105,7 +127,7 @@
     <h1>SLED <span class="red">SURFERS</span><br>雪橇大冒险</h1>
     <p class="sub">把弹弓往后拉满，松手把小企鹅弹下雪山，冲到 1200 米终点！</p>
     <div class="howto">
-      <div><b>① 往后拉弹弓</b><br>按住往下拉，蓄力 100% 松手弹射</div>
+      <div><b>① 往后拉弹弓</b><br>按住往下拉 / 按住蓄力，松手弹射</div>
       <div><b>② 左右拖动转向</b><br>小幅转向保速，急转会明显减速</div>
       <div><b>③ 踩加速器</b><br>对准橙色加速垫 / 火箭，再冲出去</div>
       <div><b>④ 空中翻跟头</b><br>跳台起飞后翻跟头，落地成功加速</div>
@@ -762,7 +784,7 @@ function toAim(){
   setFlipBtns(false);
   $('powerWrap').style.display='block';
   updatePowerUI();
-  setHint('按住往下拉弹弓，蓄满松手弹射！');
+  setHint('按住往下拉弹弓蓄力，蓄满松手！');
 }
 function updatePowerUI(){
   var pct=Math.round(power*100);
@@ -813,25 +835,11 @@ var steerPointer=null,steerStartX=0,steerStartY=0,steerValue=0,swipeFlipDone=fal
 var flipHold=0,autoFlip=0; // autoFlip: 剩余自动翻转角度（带符号）
 var keys={};
 var cvs=renderer.domElement;
-/* 禁止下拉刷新：拉弹弓是往下拉，不能让浏览器把它当成 pull-to-refresh。
-   菜单卡片在小屏上需要内部滚动时放行，但滚到头再往下拉也拦住，不链到页面刷新。 */
-var lastTouchY=null;
-document.addEventListener('touchstart',function(e){
-  lastTouchY=e.touches&&e.touches[0]?e.touches[0].clientY:null;
-},{passive:true});
-document.addEventListener('touchmove',function(e){
-  var y=e.touches&&e.touches[0]?e.touches[0].clientY:null;
-  var dy=(y!==null&&lastTouchY!==null)?y-lastTouchY:0;
-  lastTouchY=y;
-  var t=e.target;
-  var ov=(t&&t.closest)?t.closest('.overlay'):null;
-  if(ov&&ov.scrollHeight>ov.clientHeight){
-    if(dy>0&&ov.scrollTop>0)return; /* 卡片还能往回滚 */
-    if(dy<0&&ov.scrollTop+ov.clientHeight<ov.scrollHeight-1)return; /* 卡片还能往下滚 */
-  }
-  e.preventDefault();
-},{passive:false});
-document.addEventListener('gesturestart',function(e){e.preventDefault();});
+/* 禁止下拉刷新：拉弹弓是往下拉，不能让浏览器/宿主 App 把它当成 pull-to-refresh。
+   全页没有任何可滚动区域，所有 touchmove 一律拦下（head 里还有一份更早生效的同款拦截，
+   外加把页面钉在 scrollTop=1 让原生下拉刷新不拦截手势）。 */
+document.addEventListener('touchmove',function(e){e.preventDefault();},{passive:false});
+document.addEventListener('gesturestart',function(e){e.preventDefault();},{passive:false});
 cvs.addEventListener('pointerdown',function(e){
   e.preventDefault();
   audio();
@@ -846,7 +854,8 @@ cvs.addEventListener('pointerdown',function(e){
 cvs.addEventListener('pointermove',function(e){
   e.preventDefault();
   if(state==='aim'&&pulling){
-    power=clamp((e.clientY-pullStartY)/230,0,1);
+    /* 往下拉得越远蓄力越满；按住不放也会慢慢蓄满（主循环里涨），取两者较大值 */
+    power=Math.max(power,clamp((e.clientY-pullStartY)/230,0,1));
     updatePowerUI();
   }else if(state==='play'&&e.pointerId===steerPointer){
     steerValue=clamp((e.clientX-steerStartX)/95,-1,1);
@@ -1277,8 +1286,9 @@ function frame(ts){
     if(state!=='paused'){
       time+=dt;
       if(shake>0)shake=Math.max(0,shake-dt*1.9);
-      if(state==='aim'&&keyCharging){
-        power=clamp(power+dt/1.0,0,1);updatePowerUI();
+      if(state==='aim'&&(keyCharging||pulling)){
+        /* 按住不放也能蓄满：万一宿主仍把往下拉抢去刷新，按住蓄力照样能弹射 */
+        power=clamp(power+dt/1.4,0,1);updatePowerUI();
       }
       if(state==='play'){
         var sub=2,h=dt/sub;
